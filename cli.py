@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """
 Command-line interface for the local network scanner.
+
+This CLI orchestrates:
+- Network discovery (ARP scan)
+- Optional port scanning
+- Device fingerprinting
+- Optional CSV export
 """
 
 import argparse
@@ -22,6 +28,12 @@ from network_scanner.utils.helpers import (
 
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    """
+    Parse CLI arguments.
+
+    Returns:
+        Parsed argparse namespace with scan options.
+    """
     parser = argparse.ArgumentParser(
         description="CLI Local Network Scanner with Device Fingerprinting",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
@@ -36,12 +48,23 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 
 def main(argv: Optional[List[str]] = None) -> None:
+    """
+    Main execution pipeline:
+    1. Parse arguments
+    2. Validate subnet
+    3. Run network scan
+    4. Enrich devices with fingerprinting
+    5. Optional port scanning
+    6. Display and optionally export results
+    """
     args = parse_args(argv)
 
+    # Ensure scanning is explicitly enabled
     if not args.scan:
         error("No action specified. Use --scan.")
         sys.exit(1)
 
+    # Determine subnet (user-provided or auto-detected)
     if args.subnet:
         if not validate_subnet(args.subnet):
             error(f"Invalid subnet: {args.subnet}")
@@ -55,11 +78,13 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     info(f"Using subnet: {subnet}")
 
+    # Initialize scanners and tools
     network_scanner = NetworkScanner(subnet)
     port_scanner = PortScanner() if args.ports else None
     fingerprinter = DeviceFingerprinter()
     exporter = CSVExporter()
 
+    # Step 1: Network discovery
     info("Starting ARP scan...")
     try:
         devices = network_scanner.scan()
@@ -74,10 +99,12 @@ def main(argv: Optional[List[str]] = None) -> None:
 
     info(f"Discovered {len(devices)} devices")
 
+    # Step 2: Device fingerprinting
     info("Fingerprinting devices...")
     for device in devices:
         fingerprinter.enrich_device(device)
 
+    # Step 3: Optional port scanning
     if port_scanner:
         info("Scanning ports...")
         for device in devices:
@@ -86,6 +113,7 @@ def main(argv: Optional[List[str]] = None) -> None:
         for device in devices:
             device["ports"] = []
 
+    # Step 4: Format output table
     headers = ["IP", "MAC", "Vendor", "Hostname", "Ports", "Device Type"]
     rows = []
 
@@ -103,6 +131,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     print_table(headers, rows)
     print()
 
+    # Step 5: Optional export
     if args.export:
         path = exporter.export(devices)
         info(f"Exported results to {path}")
